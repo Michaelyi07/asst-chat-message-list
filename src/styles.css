@@ -1,0 +1,96 @@
+/* AssistantChat message-list styles (component-scoped class prefix ac-*) */
+.ac-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  color: #26303e;
+}
+.ac-list { overflow-y: auto; }
+.ac-row { padding: 8px 12px; }
+.ac-row--user { display: flex; justify-content: flex-end; }
+.ac-user-bubble {
+  max-width: 72%;
+  background: #dce5fb;
+  border-radius: 12px 12px 2px 12px;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+}
+.ac-row--assistant .ac-md { line-height: 1.6; max-width: 82%; }
+.ac-md table { border-collapse: collapse; margin: 6px 0; }
+.ac-md th, .ac-md td { border: 1px solid #d8dfe9; padding: 4px 8px; }
+.ac-md code {
+  background: #eceff4;
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+}
+.ac-md sup.cite {
+  cursor: pointer;
+  color: #3d5cd6;
+  margin: 0 2px;
+  font-size: 11px;
+}
+.ac-md a { color: #3d5cd6; text-decoration: none; }
+.ac-md a::after { content: " ↗"; font-size: 11px; color: #a9b4c7; }
+.ac-streaming {
+  display: inline-block;
+  width: 8px; height: 14px;
+  margin-left: 4px;
+  background: #5b7ff2;
+  animation: ac-blink 0.9s step-end infinite;
+  vertical-align: text-bottom;
+}
+@keyframes ac-blink { 50% { opacity: 0; } }
+.ac-disclaimer {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #a9b4c7;
+}
+.ac-row--tool .ac-tool-pre {
+  background: #eceff4;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  margin: 4px 0;
+}
+.ac-confirm-card {
+  max-width: 420px;
+  border: 1px solid #d8dfe9;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f7f9fc;
+}
+.ac-confirm-title { font-weight: 600; }
+.ac-confirm-desc { color: #55617a; margin: 4px 0 8px; }
+.ac-confirm-actions { display: flex; gap: 8px; }
+.ac-btn {
+  border: 1px solid #3d5cd6;
+  color: #3d5cd6;
+  background: #fff;
+  border-radius: 6px;
+  padding: 2px 12px;
+  cursor: pointer;
+}
+.ac-btn:disabled { border-color: #d8dfe9; color: #a9b4c7; cursor: not-allowed; }
+.ac-btn--retry { margin-left: 8px; }
+.ac-system-text { color: #a9b4c7; font-size: 12px; }
+.ac-error-text { color: #d9536a; }
+.ac-newmsg {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #3d5cd6;
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 4px 16px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(38, 48, 62, 0.25);
+}
