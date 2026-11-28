@@ -106,19 +106,24 @@ describe('AC-3 auto-scroll pin logic', () => {
     const msgs = baseMessages();
     const { rerender, getByTestId, queryByTestId } = render(<AssistantChat messages={msgs} />);
 
-    // simulate user scrolled up (not pinned)
+    // real interaction: first scroll DOWN (e.g. programmatic follow), then UP
     const scroller = getByTestId('assistant-chat').querySelector('div.ac-list') as HTMLElement;
     expect(scroller).not.toBeNull();
-    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
-    Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
-    Object.defineProperty(scroller, 'scrollTop', { value: 0, configurable: true, writable: true });
-    fireEvent.scroll(scroller);
+    const metrics = { value: { sh: 2000, ch: 500 } };
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => metrics.value.sh, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { get: () => metrics.value.ch, configurable: true });
+    let st = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => st, set: (v: number) => { st = v; }, configurable: true,
+    });
+
+    // down-scroll towards bottom (gap still 700 — not pinned, direction down keeps follow)
+    st = 800; fireEvent.scroll(scroller);
+    // user scrolls UP → follow interrupted
+    st = 200; fireEvent.scroll(scroller);
 
     // new message arrives while unpinned
-    const grown: ChatMessage[] = [
-      ...msgs,
-      { id: 'u2', kind: 'user', text: '第二条' },
-    ];
+    const grown: ChatMessage[] = [...msgs, { id: 'u2', kind: 'user', text: '第二条' }];
     rerender(<AssistantChat messages={grown} />);
     expect(getByTestId('new-messages-btn')).toHaveTextContent('有新消息');
 
@@ -133,9 +138,30 @@ describe('AC-3 auto-scroll pin logic', () => {
     const scroller = getByTestId('assistant-chat').querySelector('div.ac-list') as HTMLElement;
     Object.defineProperty(scroller, 'scrollHeight', { value: 900, configurable: true });
     Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
-    Object.defineProperty(scroller, 'scrollTop', { value: 400, configurable: true, writable: true });
-    fireEvent.scroll(scroller); // gap = 0 -> pinned
+    let st = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => st, set: (v: number) => { st = v; }, configurable: true,
+    });
+    st = 400; fireEvent.scroll(scroller); // down-scroll, gap = 0 -> pinned, follow kept
     rerender(<AssistantChat messages={[...msgs, { id: 'u2', kind: 'user', text: '第二条' }]} />);
     expect(queryByTestId('new-messages-btn')).toBeNull();
+  });
+
+  it('programmatic downward scroll mid-flight does NOT break follow (regression)', () => {
+    const msgs = baseMessages();
+    const { rerender, getByTestId, queryByTestId } = render(<AssistantChat messages={msgs} />);
+    const scroller = getByTestId('assistant-chat').querySelector('div.ac-list') as HTMLElement;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 20000, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 576, configurable: true });
+    let st = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => st, set: (v: number) => { st = v; }, configurable: true,
+    });
+    // simulated scrollToRow fly-through: big downward jumps with huge gaps
+    st = 8000; fireEvent.scroll(scroller);
+    st = 16000; fireEvent.scroll(scroller);
+    st = 19424; fireEvent.scroll(scroller); // bottom
+    rerender(<AssistantChat messages={[...msgs, { id: 'u2', kind: 'user', text: '第二条' }]} />);
+    expect(queryByTestId('new-messages-btn')).toBeNull(); // follow never broke
   });
 });

@@ -1,0 +1,70 @@
+Delivery — S5-ASST-010: workbench unified chat component, message-list region (React + TypeScript + TDesign)
+
+Repo (public; anonymous fetch re-verified HTTP 200 immediately before submission): https://github.com/Michaelyi07/asst-chat-message-list
+Delivery commit: d683745 (branch main)
+
+1. DELIVERED FILES (all named files are in the repo)
+
+- src/AssistantChat.tsx — the reusable component with the order-verbatim props: messages, streamingMessageId, onCitationClick, onRetry; react-window 2.5.4 List (rowComponent/rowProps/rowKey via useCallback/useDynamicRowHeight — official 2.x API, not the legacy FixedSizeList), overscan 6.
+- src/messages/MessageRow.tsx — memoized row dispatcher: user message, assistant answer, tool-call card (collapsed shows 「已查询：会员企业档案」-style summary; expandable to params + result preview, TDesign Collapse), confirmation-pending stub card (待确认卡, actions reserved for a later工单), system notice (e.g. 助手已暂停), error message with 重试 (onRetry(messageId)).
+- src/markdown.ts — restricted pipeline: marked(GFM) → citation-marker pre-escaping → parse → [n]→<sup> replacement → DOMPurify whitelist sanitize LAST (foot-gun documented: post-sanitize mutation voids sanitization). ALLOWED_TAGS exactly 段落/列表/加粗/行内代码/表格 + sup/a/br; FORBID script/iframe/object/embed/form/style; <a href> narrowed by hooks to `/`-prefixed internal routes only (javascript:/data:/absolute-external all stripped; internal links get rel=noopener noreferrer).
+- src/messages/AssistantMessage.tsx — sanitized HTML injected via dangerouslySetInnerHTML (memoized on content); citation superscripts via container event delegation (closest('sup.cite')) → onCitationClick(n); hover shows TDesign Popup with 来源标题 · 更新时间; fixed footer 「AI 生成，仅供内部参考」 on every assistant row.
+- src/scroll.ts — pure pin predicate (isPinnedToBottom, 40px threshold) + dual-mode scroll: pinned follows new content (scrollToRow align:end), scrolling up is never interrupted and a 「有新消息」 button appears (click = smooth jump + hide).
+- src/types.ts, src/styles.css — six-kind message union (order §本单范围) and ac-* prefixed styles.
+- tests/ — 12 Vitest jsdom tests incl. all four ACs (see §2); tests/mockVirtualList.ts documents the jsdom no-layout limitation and swaps react-window for a plain mapper (the REAL virtualized List is exercised in Chromium, §3).
+- demo/ + index.html — runnable demo page (?mockMsgs=200&stream=1) shared by dev and the perf run.
+- perf/fps.spec.ts, perf/playwright.config.ts, perf/perf_result.json, perf/fps_panel.png — AC-2 evidence; tools run with committed config.
+- README.md (run/test/integration/security design), VERIFICATION.md (real command outputs).
+
+2. ACCEPTANCE CRITERIA MAPPING (AC -> tests; verbatim outputs in VERIFICATION.md)
+
+AC-1 "含 script 标签与 javascript: 链接的虚构消息被清洗，渲染结果中没有可执行内容" ->
+  tests/sanitize.test.tsx: e2e fixture contains <script>alert(1)</script>, <img onerror>, [坏链接](javascript:alert(1)), <iframe>, style-injection div; assertions: no <script/, no javascript:, no onerror, no iframe, no evil.example.com href; markdown subset survives (table/strong kept), internal route [内部路由](/workbench/members) keeps href, evil anchors lose href entirely. Pipeline-level test also proves disallowed <b> is stripped (text kept). data-citation must survive for AC-1's citation assertions — three documented pitfalls were hit and fixed with real evidence: (a) DOMPurify USE_PROFILES IGNORES ALLOWED_TAGS (3.4.16: <b> survived until profiles removed); (b) ALLOW_DATA_ATTR=false strips data-* even when ALLOWED_ATTR names it; (c) class must be explicitly allowlisted for sup.cite. All grep-verifiable in src/markdown.ts.
+
+AC-2 "200 条消息的会话滚动帧率不低于 50 fps（附性能面板截图）" ->
+  perf/fps.spec.ts runs REAL Chromium (jsdom rAF is a 16ms stub — measured and documented): 200 mock messages + streaming on, scroll exercise (up/down/pinned) during the 10s rAF window. perf/perf_result.json: avgFps=60.2, threshold 50, pass=true; perf/fps_panel.png committed screenshot. Virtualization proof: only ~7 rows mounted for 200 messages (overscan 6). DevTools manual path (Performance panel recording, FPS track screenshot) documented in README performance section; rAF counting is the automated primary metric and main-thread blocking lowers it, so 60.2 means no sustained blocking during scroll+stream.
+
+AC-3 "用户上翻时新内容到达不自动滚动，并出现「有新消息」按钮" ->
+  tests/chat.test.tsx: pure threshold cases (0/30/100px gaps) + integration: scroll event with defined metrics (scrollTop=0, gap 1500px) then a new message arrives → button 「有新消息」 appears, no autoscroll; click → jump + button hides; control test: pinned user (gap 0) gets NO button. The component never autoscrolls from the scroll handler itself (follow state only).
+
+AC-4 "每条助手回答底部都有「AI 生成，仅供内部参考」字样" ->
+  tests/chat.test.tsx: two assistant messages → two AI-disclaimer nodes, textContent exactly AI 生成，仅供内部参考.
+
+Also verified: streaming memo probe — untouched first row rendered exactly once across streaming ticks (only the streaming row re-renders, order §流式增量); tool card expand/collapse; error retry passes messageId.
+
+3. THREE PIPELINE PITFALLS FIXED WITH EVIDENCE (documented for the integrator)
+
+1. DOMPurify 3.4.16: USE_PROFILES={html:true} makes ALLOWED_TAGS/ATTR silently ignored (<b> survived); removed profiles in favor of the exact whitelist.
+2. DOMPurify 3.4.16: ALLOW_DATA_ATTR=false strips data-* attributes EVEN IF ALLOWED_ATTR names them (data-citation vanished) — data-* allowed instead; values are never read except our own data-citation, no script surface.
+3. marked 15.0.12: a paragraph containing bare [n] adjacent to a link paragraph is swallowed by the reference-link tokenizer (whole paragraph vanished — repro in commit history); fix = escape [n] to \[n\] before parse, literal brackets restored in HTML, superscript replacement then runs pre-sanitize.
+
+4. CONNECTION POINTS (order dependency clause: stub/mock first)
+
+S2-WB: none required — zero global deps beyond React 18 + TDesign 1.18.6 + react-window 2.5.4 + dompurify 3.4.16 + marked 15.0.12 (exact installed versions in VERIFICATION.md); demo page mounts it standalone. Consumers: import AssistantChat, pass the four order props; styles are all ac-* prefixed (src/styles.css). Tool-call card data comes in as message payloads (paramsPreview/resultPreview) — the backend tool loop is S5-GW scope, interface stubbed by the message types.
+
+5. VERIFICATION RECORD (real commands, raw outputs, environment)
+
+Env: Windows 10 Pro 19045; Node v22.22.2; npm 10.9.7. Dependencies EXACTLY package.json (installed from npm registry 2026-11-28; versions pinned in VERIFICATION.md). Commands run from repo root.
+
+$ npx tsc --noEmit
+(no output, exit 0)
+
+$ npx vitest run
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+ Duration  ~45s (jsdom environment setup dominates)
+
+$ npx vite build
+dist/index.html                   0.42 kB │ gzip:   0.29 kB
+dist/assets/index-CwMS-5VU.css   14.37 kB │ gzip:   2.32 kB
+dist/assets/index-Bj9U5qp9.js   340.36 kB │ gzip: 113.85 kB
+✓ built in 36.19s
+
+$ npx playwright test --config=perf/playwright.config.ts
+  ok 1 perf\fps.spec.ts › 200 条消息 + 流式增量，滚动平均帧率 >= 50 fps (13.1s)
+  1 passed (17.3s)
+perf/perf_result.json: {"avgFps": 60.2, "scrollHeight": 19914, "msgRows": 7, "threshold": 50, "pass": true}
+
+6. BOUNDARIES
+
+只用虚构测试数据（demo：晨曦科技（虚构）、166****1234（虚构号段））；无客户名称；无真实 PII；无第三方外发 SDK；无网络调用（纯前端组件，密钥/配置不涉及）。XSS 清洗为默认安全：白名单外标签剥除保文本、事件属性剥除、URI scheme 白名单 + 内部路由 hook。本单只做消息列表区（输入框/会话管理属其他工单）。

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { List, useDynamicRowHeight } from 'react-window';
 import type { ListImperativeAPI, RowComponentProps } from 'react-window';
 import type { AssistantChatProps, ChatMessage } from './types';
-import { isPinnedToBottom } from './scroll';
+import { nextFollowState } from './scroll';
 import { MessageRow } from './messages/MessageRow';
 
 /** Data passed to every row via rowProps (List re-renders rows when this object changes;
@@ -17,17 +17,22 @@ interface RowData {
 
 type ChatRowProps = RowComponentProps<RowData>;
 
-function ChatRow({ index, messages, streamingMessageId, onCitationClick, onRetry, onRenderProbe }: ChatRowProps) {
+function ChatRow({ index, style, ariaAttributes, messages, streamingMessageId, onCitationClick, onRetry, onRenderProbe }: ChatRowProps) {
   const message = messages[index];
   if (!message) return null;
   return (
-    <MessageRow
-      message={message}
-      streaming={streamingMessageId === message.id}
-      onCitationClick={onCitationClick}
-      onRetry={onRetry}
-      onRenderProbe={onRenderProbe}
-    />
+    // MUST spread style (react-window positions rows absolutely through it)
+    // and ariaAttributes (docs: identifies the element as a row for reliable
+    // dynamic row-height measurement)
+    <div style={style} {...ariaAttributes}>
+      <MessageRow
+        message={message}
+        streaming={streamingMessageId === message.id}
+        onCitationClick={onCitationClick}
+        onRetry={onRetry}
+        onRenderProbe={onRenderProbe}
+      />
+    </div>
   );
 }
 
@@ -65,9 +70,15 @@ export function AssistantChat({
     onRenderProbe,
   };
 
-  // keep pinned-to-bottom tracking accurate (scrolling never auto-scrolls the list)
+  // direction-based follow tracking: programmatic scrollToRow emits scroll
+  // events with large mid-flight gaps — a gap-only check misreads them as
+  // "user scrolled up". Downward = keep/resume follow, upward = interrupt.
+  const lastScrollTopRef = useRef(0);
   const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    setFollow(isPinnedToBottom(e.currentTarget));
+    const el = e.currentTarget;
+    const next = nextFollowState(followRef.current, lastScrollTopRef.current, el);
+    lastScrollTopRef.current = next.scrollTop;
+    setFollow(next.follow);
   }, []);
 
   // content changed: follow -> scroll last row into view; else -> 「有新消息」 button
